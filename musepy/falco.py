@@ -1,8 +1,8 @@
 """
-falco 埋点上报（可选）
+Pelacakan falco (opsional)
 
-站点前端会通过 POST /api/falco 批量上报行为事件。缺失这些上报不会直接
-导致注册失败，但会让会话的行为特征显著区别于真实浏览器。
+Situs mengirimkan peristiwa perilaku dalam jumlah banyak melalui POST /api/falco.
+Tanpa pelacakan ini, pendaftaran mungkin tetap berhasil, tetapi pola sesi bisa tampak berbeda dari browser sungguhan.
 """
 
 import json
@@ -28,7 +28,7 @@ def interaction(uri, action_type, action_target, event_name, meta=None):
         "action_type": action_type,
         "action_target": action_target,
         "event_name": event_name,
-        "device_locale": "ja",
+        "device_locale": "id-ID",
     }
     return {"event": "hatch_web_interaction", "timeInMs": _ms(), "rate": 1,
             "payload": json.dumps(payload, separators=(",", ":"))}
@@ -45,7 +45,7 @@ def impression(uri, surface, subsurface, entry_point, extra=None):
         "action_type": "one_px_impression",
         "action_target": subsurface + "_ready",
         "event_name": subsurface + "_ready_impression",
-        "device_locale": "ja",
+        "device_locale": "id-ID",
     }
     return {"event": "hatch_web_impression", "timeInMs": _ms(), "rate": 1,
             "payload": json.dumps(payload, separators=(",", ":"))}
@@ -76,7 +76,7 @@ def perf(uri, nav_type="navigate", seconds=None):
 
 
 def send(session, impersonate, lang, session_id, events):
-    """发送一批事件；失败静默"""
+    """Kirim satu kumpulan peristiwa; gagalkan secara diam-diam"""
     if not events:
         return None
     body = {"sessionId": session_id, "user": {"kind": "loggedOut"},

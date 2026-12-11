@@ -1,7 +1,7 @@
 """
-muse.ai 注册与邀请码兑换协议客户端（纯 HTTP，无浏览器）
+Klien protokol muse.ai untuk pendaftaran dan penukaran undangan (HTTP murni, tanpa browser)
 
-仅供协议研究与个人学习使用。使用前请自行确认目标站点的服务条款。
+Hanya untuk riset protokol dan pembelajaran pribadi. Pastikan Anda mematuhi ketentuan layanan situs target.
 """
 
 import json
@@ -14,7 +14,7 @@ from curl_cffi import requests as cr
 
 BASE = "https://muse.ai"
 
-# onboarding 页面提交的 TOS 版本号，随站点更新可能变化
+# Nomor versi TOS yang dikirim halaman onboarding; dapat berubah saat situs diperbarui
 TOS_VERSION = "ntm_create_account:default_v1_meta_account_v3+docs_v2"
 
 HEADERS_JSON = {
@@ -40,7 +40,7 @@ HEADERS_HTML = {
     "sec-fetch-dest": "document",
 }
 
-# accept-tos 携带的披露文案（日文区）。不同 nux_type 对应不同文案。
+# Teks pengungkapan untuk accept-tos tetap berbahasa Jepang karena merupakan data protokol.
 DISCLOSURE_TEXT_JA = (
     "次に進むことで、Muse利用規約およびMetaのAI利用規約に同意するものとします。"
     "これには利用者の権利と責任に関する重要な情報が含まれています。"
@@ -49,13 +49,13 @@ DISCLOSURE_TEXT_JA = (
 
 
 class MuseError(RuntimeError):
-    """协议流程中的可预期失败"""
+    """Kegagalan yang dapat diperkirakan dalam alur protokol"""
 
 
 class MuseClient:
-    """一个账号 = 一个 Session（一个出口 IP）"""
+    """Satu akun = satu sesi (satu IP keluar)"""
 
-    def __init__(self, proxy=None, impersonate="chrome131", lang="ja", timeout=30):
+    def __init__(self, proxy=None, impersonate="chrome131", lang="id-ID", timeout=30):
         self.fp = impersonate
         self.lang = lang
         self.proxy = proxy
@@ -65,7 +65,7 @@ class MuseClient:
                             timeout=timeout)
         self.csrf = None
 
-    # ---------- 基础设施 ----------
+    # ---------- Utilitas ----------
 
     def _h(self, base, extra=None):
         h = dict(base)
@@ -86,21 +86,21 @@ class MuseClient:
         except Exception:
             pass
 
-    # ---------- 注册流程 ----------
+    # ---------- Alur pendaftaran ----------
 
     def open_home(self):
         return self.s.get(BASE + "/", impersonate=self.fp,
                           headers=self._h(HEADERS_HTML))
 
     def restart(self, resume=False):
-        """开启注册流程，返回 csrf_token"""
+        """Mulai alur pendaftaran dan kembalikan csrf_token"""
         r = self.s.post(BASE + "/api/auth/native/restart", impersonate=self.fp,
                         headers=self._h(HEADERS_JSON), data=json.dumps({"resume": resume}))
         if r.status_code != 201:
             raise MuseError(f"restart {r.status_code}: {r.text[:120]}")
         self.csrf = self._json(r).get("csrf_token")
         if not self.csrf:
-            raise MuseError("restart 未返回 csrf_token")
+            raise MuseError("restart tidak mengembalikan csrf_token")
         return self.csrf
 
     def _auth_headers(self):
@@ -119,7 +119,7 @@ class MuseClient:
         return self._json(r)
 
     def confirm_otp(self, code):
-        """关键：supports_muse_link_transparency 必须为 true"""
+        """Wajib: supports_muse_link_transparency harus bernilai true"""
         r = self.s.post(BASE + "/api/auth/native/confirm-otp", impersonate=self.fp,
                         headers=self._auth_headers(),
                         data=json.dumps({"otp_code": code,
@@ -131,10 +131,10 @@ class MuseClient:
 
     def register_completion(self, date_of_birth, first_name, last_name, remember_device=True):
         """
-        完成注册。注意字段语义：
-          first_name = 名（given name）
-          last_name  = 姓（family name）
-        生日早于约 18 年前会被服务端拒绝（403）。
+        Selesaikan pendaftaran. Perhatikan arti field:
+          first_name = nama depan (given name)
+          last_name  = nama belakang (family name)
+        Tanggal lahir yang kurang dari sekitar 18 tahun akan ditolak server (403).
         """
         body = {
             "date_of_birth": date_of_birth,
@@ -157,10 +157,10 @@ class MuseClient:
                 return c.value
         return None
 
-    # ---------- 激活 ----------
+    # ---------- Aktivasi ----------
 
     def accept_tos(self):
-        """必须调用，否则后续 hatch 接口一律 403"""
+        """Wajib dipanggil; jika tidak, endpoint hatch berikutnya menghasilkan 403"""
         body = {
             "saw_meta_ai_tos": False,
             "client_request_timestamp": str(int(time.time())),
@@ -177,14 +177,14 @@ class MuseClient:
                           headers=self._h(HEADERS_GET))
 
     def is_live(self):
-        """invite 200 = 有效账号；401/403 = 无 hatch 权限"""
+        """invite 200 = akun valid; 401/403 = tidak memiliki akses hatch"""
         try:
             return self.invite().status_code == 200
         except Exception:
             return False
 
     def wake_vm(self):
-        """必须调用，否则兑换会返回误导性的 invalid"""
+        """Wajib dipanggil; jika tidak, penukaran dapat salah menghasilkan invalid"""
         r = self.s.get(BASE + "/?aymh_complete=1", impersonate=self.fp,
                        headers=self._h(HEADERS_HTML))
         m = re.search(r'vmId[\\"]*:[\\"]*([0-9a-fA-F-]{36})', r.text)
@@ -203,11 +203,11 @@ class MuseClient:
         return self.s.post(BASE + "/api/hatch/stateful-sharing", impersonate=self.fp,
                            headers=self._h(HEADERS_JSON), data="")
 
-    # ---------- 兑换 ----------
+    # ---------- Penukaran ----------
 
     def redeem(self, code):
         """
-        兑换邀请码。返回 (ok, reason)。
+        Tukarkan kode undangan. Mengembalikan (ok, reason).
           reason: redeemed | already_redeemed | used_up | invalid
         """
         r = self.s.post(BASE + "/api/hatch/invite-code/redeem", impersonate=self.fp,
@@ -219,7 +219,7 @@ class MuseClient:
         return False, data.get("reason") or f"http-{r.status_code}"
 
     def scratch_code(self):
-        """兑换成功后刮出自己的邀请码"""
+        """Ambil kode undangan milik sendiri setelah penukaran berhasil"""
         r = self.s.post(BASE + "/api/hatch/invite", impersonate=self.fp,
                         headers=self._h(HEADERS_JSON), data="")
         if r.status_code != 200:
